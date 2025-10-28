@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>광전 효과 가상 실험실</title>
+    <style>
+        /* --- 기본 레이아웃 (가로 모형) --- */
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen,
+                Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+            display: flex; /* Flexbox 사용하여 가로 배치 */
+            flex-direction: row; /* 요소를 가로로 정렬 */
+            justify-content: center; /* 가운데 정렬 */
+            align-items: flex-start; /* 위쪽 정렬 */
+            padding: 20px;
+            background-color: #f0f4f8;
+            gap: 20px; /* 요소들 간의 간격 */
+            min-height: 100vh;
+            overflow: hidden; /* 스크롤바 방지 */
+        }
+
+        /* --- 제어판 & 결과창 그룹 (왼쪽 세로 스택) --- */
+        #left-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            width: 320px; /* 너비 조정 */
+        }
+
+        /* --- 제어판 스타일 --- */
+        #controls {
+            padding: 20px;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            background-color: #ffffff;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+            flex-shrink: 0; /* 크기 줄어들지 않도록 */
+        }
+        #controls h2 {
+            margin-top: 0;
+            border-bottom: 2px solid #007bff;
+            padding-bottom: 5px;
+            color: #007bff;
+            font-size: 1.4em;
+        }
+        .slider-group {
+            margin-bottom: 20px;
+        }
+        .slider-group label {
+            display: block;
+            font-weight: bold;
+            margin-bottom: 5px;
+            color: #333;
+            font-size: 1.1em;
+        }
+        input[type="range"] {
+            width: 100%;
+            cursor: pointer;
+            -webkit-appearance: none; /* 기본 스타일 제거 */
+            appearance: none;
+            height: 8px; /* 슬라이더 바 높이 */
+            background: #d3d3d3;
+            outline: none;
+            opacity: 0.7;
+            transition: opacity .2s;
+            border-radius: 4px;
+        }
+        input[type="range"]:hover {
+            opacity: 1;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px; /* 슬라이더 핸들 크기 */
+            height: 20px;
+            border-radius: 50%;
+            background: #007bff; /* 핸들 색상 */
+            cursor: grab;
+            box-shadow: 0 0 5px rgba(0, 123, 255, 0.5);
+        }
+        input[type="range"]::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #007bff;
+            cursor: grab;
+            box-shadow: 0 0 5px rgba(0, 123, 255, 0.5);
+        }
+        #start-experiment-btn {
+            display: block;
+            width: 100%;
+            padding: 14px; /* 버튼 크기 키우기 */
+            background-color: #28a745;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            font-size: 1.2em; /* 폰트 크기 키우기 */
+            cursor: pointer;
+            transition: background-color 0.2s;
+            margin-top: 25px; /* 위쪽 여백 늘리기 */
+        }
+        #start-experiment-btn:hover {
+            background-color: #218838;
+        }
+
+        /* --- 시뮬레이션 화면 스타일 --- */
+        #simulation {
+            width: 700px; /* 가로 길이 늘리기 */
+            height: 480px; /* 세로 길이 늘리기 */
+            border: 2px solid #333;
+            background-color: #0a0a0a; /* 검은색 배경 */
+            position: relative;
+            overflow: hidden;
+            border-radius: 8px;
+            flex-shrink: 0;
+        }
+
+        /* --- 금속판 스타일 (오른쪽에 배치) --- */
+        #metal-plate {
+            position: absolute;
+            top: 50%;
+            right: 0; /* 오른쪽 끝으로 이동 */
+            transform: translateY(-50%); /* 세로 중앙 정렬 */
+            width: 200px; /* 너비 키우기 */
+            height: 100%; /* 시뮬레이션 높이 전체 사용 */
+            background: linear-gradient(90deg, #888, #bbb, #888); 
+            border-left: 3px solid #eee; /* 왼쪽 표면 강조 */
+        }
+        
+        /* --- 빛줄기 스타일 (왼쪽에서 오른쪽으로) --- */
+        #light-beam {
+            position: absolute;
+            top: 0;
+            left: 0; /* 왼쪽 끝에서 시작 */
+            width: 500px; /* 금속판 전까지 길이 */
+            height: 100%;
+            background-color: red;
+            opacity: 0;
+            /* 빛이 조사되는 모양 (직사각형) */
+            clip-path: polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%); 
+        }
+        
+        /* --- 전자 방출 시 발생하는 섬광 효과 (금속판 표면) --- */
+        #flash-effect {
+            position: absolute;
+            left: calc(500px - 10px); /* 빛이 닿는 금속판 표면 (좌표 조정) */
+            top: 50%;
+            transform: translate(-50%, -50%) scale(0);
+            width: 20px; /* 크기 키우기 */
+            height: 100px; /* 길게 늘리기 */
+            background-color: rgba(255, 255, 0, 0.8);
+            border-radius: 10px; /* 둥근 사각형 */
+            opacity: 0;
+            transition: all 0.1s ease-out; 
+            z-index: 10;
+        }
+
+        /* --- 방출되는 전자(광전자) 스타일 (시각화 강화) --- */
+        .electron {
+            position: absolute;
+            width: 12px; /* 전자 크기 더 키우기 */
+            height: 12px;
+            background-color: #00FF00; /* 형광 연두색 */
+            border-radius: 50%;
+            left: calc(500px + 5px); /* 금속판 표면(500px) 바로 오른쪽에서 시작 */
+            top: 50%; /* 세로 중앙에서 시작 */
+            transform: translate(-50%, -50%) scale(1); /* 초기 크기/위치 */
+            opacity: 1;
+            box-shadow: 0 0 10px 5px rgba(0, 255, 0, 0.7); /* 빛나는 효과 강화 */
+            animation: fly-off var(--duration, 1s) linear forwards; 
+        }
+
+        /* --- 전자가 날아가는 애니메이션 (왼쪽으로 날아감) --- */
+        @keyframes fly-off {
+            0% {
+                transform: translate(0, 0) scale(1);
+                opacity: 1;
+            }
+            100% {
+                /* X축으로 왼쪽으로 날아가고, Y축으로 무작위하게 퍼짐 */
+                transform: translate(var(--fly-x, -600px), var(--fly-y, 0)) scale(0.5);
+                opacity: 0;
+            }
+        }
+        
+        /* --- 결과 창 스타일 --- */
+        #results {
+            padding: 15px;
+            background-color: #fff;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+            flex-shrink: 0;
+        }
+        #results h3 {
+            font-size: 1.3em;
+            border-bottom: 2px solid #dc3545;
+            padding-bottom: 5px;
+            color: #dc3545;
+        }
+        #status-message {
+            font-size: 1.3em; /* 폰트 크기 키우기 */
+            font-weight: bold;
+            padding: 10px;
+            border-radius: 5px;
+            text-align: center;
+            margin-bottom: 15px; /* 여백 늘리기 */
+        }
+        #status-message.success { background-color: #d4edda; color: #155724; }
+        #status-message.fail { background-color: #f8d7da; color: #721c24; }
+        #threshold-warning {
+            font-size: 0.95em; /* 폰트 크기 키우기 */
+            color: #dc3545;
+            text-align: center;
+            margin-top: -5px;
+            margin-bottom: 15px;
+            display: none;
+        }
+        #results p {
+            font-size: 1.1em; /* 폰트 크기 키우기 */
+            margin-bottom: 8px;
+        }
+        #results hr {
+            margin: 15px 0;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="left-panel">
+        <div id="controls">
+            <h2>🔬 제어판 (나트륨 금속)</h2>
+            <p><strong>[탐구 미션]</strong><br> 
+            여러분의 '파동 이론'('에너지=세기')을 이용해 금속판에서 전자를 1개라도 탈출시키세요!</p>
+            <hr>
+
+            <div class="slider-group">
+                <label for="wavelength-slider">빛의 파장 (진동수)</label>
+                <input type="range" id="wavelength-slider" min="400" max="700" value="700" step="5">
+                <span id="wavelength-value">700 nm (붉은색)</span>
+            </div>
+            
+            <div class="slider-group">
+                <label for="intensity-slider">빛의 세기 (밝기)</label>
+                <input type="range" id="intensity-slider" min="0" max="100" value="50" step="1">
+                <span id="intensity-value">50 %</span>
+            </div>
+
+            <button id="start-experiment-btn">실험 시작!</button>
+        </div>
+
+        <div id="results">
+            <h3>📊 실험 결과</h3>
+            <div id="status-message" class="fail">❌ 실험 전입니다.</div>
+            <p id="threshold-warning">⚠️ 한계 파장(540nm) 미달입니다.</p>
+            <p id="kinetic-energy">광전자 최대 운동 에너지: 0.00 eV</p>
+            <p id="current">단위 시간당 광전자 개수 (광전류): 0.0 %</p>
+            <hr>
+            <p><strong>[금속 정보 (AI 규칙)]</strong><br>
+            표적: 나트륨 (Na)<br>
+            일함수(W): 2.30 eV<br>
+            한계 파장(λ₀): 540 nm (초록색)</p>
+        </div>
+    </div> 
+
+    <div id="simulation">
+        <div id="light-beam"></div>
+        <div id="flash-effect"></div>
+        <div id="metal-plate"></div>
+        <div id="electron-area"></div>
+    </div>
+
+    <script>
+        // --- (1) 물리 법칙 (상수) 설정 ---
+        const THRESHOLD_WAVELENGTH_NM = 540; // 한계 파장 (이보다 짧아야 함)
+        const WORK_FUNCTION_EV = 2.30;       // 일함수 (탈출 비용)
+        const HC_EV_NM = 1240;             // 물리 상수 (eV·nm)
+
+        // --- (2) DOM 요소 가져오기 ---
+        const wavelengthSlider = document.getElementById('wavelength-slider');
+        const intensitySlider = document.getElementById('intensity-slider');
+        const wavelengthValue = document.getElementById('wavelength-value');
+        const intensityValue = document.getElementById('intensity-value');
+        const startExperimentBtn = document.getElementById('start-experiment-btn');
+        
+        const lightBeam = document.getElementById('light-beam');
+        const flashEffect = document.getElementById('flash-effect');
+        const electronArea = document.getElementById('electron-area');
+        
+        const statusMessage = document.getElementById('status-message');
+        const thresholdWarning = document.getElementById('threshold-warning');
+        const kineticEnergyDisplay = document.getElementById('kinetic-energy');
+        const currentDisplay = document.getElementById('current');
+
+        let electronInterval = null; // 전자 생성 타이머
+
+        // --- (3) 핵심 알고리즘 (광전 효과 계산) ---
+        function startExperiment() {
+            const wavelength = parseInt(wavelengthSlider.value);
+            const intensity = parseInt(intensitySlider.value);
+
+            // 빛줄기 시각화
+            lightBeam.style.backgroundColor = wavelengthToColor(wavelength);
+            lightBeam.style.opacity = intensity > 0 ? (intensity / 100) * 0.7 + 0.3 : 0; 
+
+            let emitsElectrons = false;
+            let kineticEnergy = 0;
+            let current = 0;
+
+            // ★★★ 학생들의 3가지 결과를 도출하는 핵심 로직 ★★★
+            
+            // [탐구 결과 1] 한계 진동수(파장) 체크
+            if (intensity > 0 && wavelength <= THRESHOLD_WAVELENGTH_NM) {
+                emitsElectrons = true;
+                
+                // [탐구 결과 3] 운동 에너지는 '진동수(파장)'에 비례
+                const photonEnergy = HC_EV_NM / wavelength;
+                kineticEnergy = photonEnergy - WORK_FUNCTION_EV;
+                
+                // [탐구 결과 2] 광전자의 '개수'는 '세기'에 비례
+                current = intensity; 
+
+            } else {
+                // [조건 실패!] (세기가 0이거나, 파장이 너무 길다)
+                emitsElectrons = false;
+            }
+
+            // 3-4. 결과(종속 변인)를 시각화하고 데이터로 출력
+            if (emitsElectrons) {
+                statusMessage.textContent = '✅ 광전자가 방출됩니다!';
+                statusMessage.className = 'success';
+                thresholdWarning.style.display = 'none';
+                
+                kineticEnergyDisplay.textContent = `광전자 최대 운동 에너지: ${kineticEnergy.toFixed(2)} eV`;
+                currentDisplay.textContent = `단위 시간당 광전자 개수 (광전류): ${current.toFixed(1)} %`;
+                
+                startElectronAnimation(intensity, kineticEnergy); // 전자 애니메이션 시작
+                triggerFlashEffect();
+                
+            } else {
+                statusMessage.textContent = '❌ 광전자가 방출되지 않습니다.';
+                statusMessage.className = 'fail';
+                kineticEnergyDisplay.textContent = '광전자 최대 운동 에너지: 0.00 eV';
+                currentDisplay.textContent = '단위 시간당 광전자 개수 (광전류): 0.0 %';
+                
+                if (intensity > 0 && wavelength > THRESHOLD_WAVELENGTH_NM) {
+                    thresholdWarning.style.display = 'block'; 
+                } else {
+                    thresholdWarning.style.display = 'none';
+                }
+
+                stopElectronAnimation(); // 모든 애니메이션 중지
+            }
+        }
+        
+        // --- (4) 보조 함수들 (시각화 담당) ---
+
+        // 슬라이더 조작 시 UI만 업데이트
+        function updateUI() {
+            const wavelength = parseInt(wavelengthSlider.value);
+            const intensity = parseInt(intensitySlider.value);
+            wavelengthValue.textContent = `${wavelength} nm (${getWavelengthName(wavelength)})`;
+            intensityValue.textContent = `${intensity} %`;
+            
+            lightBeam.style.opacity = 0; 
+            stopElectronAnimation();
+            statusMessage.textContent = '❌ 실험 전입니다.';
+            statusMessage.className = 'fail';
+            thresholdWarning.style.display = 'none';
+        }
+
+        // 전자 애니메이션 시작
+        function startElectronAnimation(intensity, energy) {
+            stopElectronAnimation(); 
+            if (intensity === 0) return; 
+
+            // [결과 2] '세기(intensity)'가 강할수록 전자가 더 '자주' 생성됨
+            const electronsPerSecond = intensity / 5; 
+            const intervalTime = 1000 / electronsPerSecond;
+            
+            electronInterval = setInterval(() => {
+                const electron = document.createElement('div');
+                electron.className = 'electron';
+                
+                // [결과 3] '운동 에너지(energy)'가 클수록 더 '빨리' 날아감
+                const duration = Math.max(0.5, 2.5 / (energy + 1)); 
+                electron.style.setProperty('--duration', `${duration}s`);
+                
+                // 전자가 퍼져나가는 범위 (왼쪽 + 위아래 무작위)
+                const flyX = -600 - (Math.random() * 50); 
+                const flyY = (Math.random() - 0.5) * 400; 
+                electron.style.setProperty('--fly-x', `${flyX}px`);
+                electron.style.setProperty('--fly-y', `${flyY}px`);
+
+                electronArea.appendChild(electron);
+
+                setTimeout(() => { electron.remove(); }, duration * 1000);
+            }, intervalTime);
+        }
+
+        // 모든 애니메이션 중지 및 초기화
+        function stopElectronAnimation() {
+            clearInterval(electronInterval);
+            electronArea.innerHTML = ''; 
+            flashEffect.style.transform = 'translate(-50%, -50%) scale(0)';
+            flashEffect.style.opacity = '0';
+        }
+
+        // 섬광 효과
+        function triggerFlashEffect() {
+            flashEffect.style.transition = 'none'; 
+            flashEffect.style.transform = 'translate(-50%, -50%) scale(1)';
+            flashEffect.style.opacity = '0.8';
+            setTimeout(() => {
+                flashEffect.style.transition = 'all 0.3s ease-out';
+                flashEffect.style.transform = 'translate(-50%, -50%) scale(1.5)';
+                flashEffect.style.opacity = '0';
+            }, 100);
+        }
+        
+        // 파장을 색깔 이름으로 변환
+        function getWavelengthName(wl) {
+            if (wl <= 430) return "보라색";
+            if (wl <= 490) return "파란색";
+            if (wl <= 560) return "초록색"; 
+            if (wl <= 590) return "노란색";
+            if (wl <= 630) return "주황색";
+            return "붉은색";
+        }
+        
+        // 파장을 HSL 색상 코드로 변환
+        function wavelengthToColor(wl) {
+            const hue = ((700 - wl) / 300) * 280; 
+            return `hsl(${hue}, 100%, 50%)`;
+        }
+
+        // --- (5) 이벤트 리스너 연결 ---
+        wavelengthSlider.addEventListener('input', updateUI);
+        intensitySlider.addEventListener('input', updateUI);
+        startExperimentBtn.addEventListener('click', startExperiment);
+
+        // 페이지 로드 시 UI 초기화
+        updateUI();
+    </script>
+</body>
+</html>
